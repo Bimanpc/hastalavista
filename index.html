@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI LLM Flappy Bird</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <style>
+    :root {
+      --bg: #0c1222;
+      --panel: #11182c;
+      --panel-2: #0d1426;
+      --text: #e6ecff;
+      --muted: #9db0ff;
+      --accent: #6ee7b7;
+      --accent-2: #60a5fa;
+      --danger: #f97316;
+      --good: #22c55e;
+      --shadow: rgba(0,0,0,0.4);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; background: radial-gradient(1200px 800px at 60% -20%, #192648, var(--bg));
+      color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji"; 
+    }
+    .app {
+      display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px; height: 100%;
+    }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .panel { order: 2; }
+      .stage { order: 1; }
+    }
+    .panel {
+      background: linear-gradient(180deg, var(--panel), var(--panel-2)); border: 1px solid #1e2a4a;
+      border-radius: 14px; padding: 16px; box-shadow: 0 10px 30px var(--shadow);
+      overflow: auto; max-height: calc(100vh - 32px);
+    }
+    .stage {
+      position: relative; background: #0b1020; border: 1px solid #1e2a4a;
+      border-radius: 14px; display: grid; place-items: center; box-shadow: 0 10px 30px var(--shadow);
+      min-height: 60vh;
+    }
+    .topbar {
+      position: absolute; inset: 12px 12px auto 12px; display: flex; align-items: center; gap: 8px; z-index: 2;
+    }
+    .pill {
+      background: rgba(255,255,255,0.06); border: 1px solid #243055; color: var(--text);
+      padding: 8px 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600;
+    }
+    .btn {
+      background: linear-gradient(180deg, #1b2650, #12204a); border: 1px solid #2c3a6c; color: var(--text);
+      padding: 8px 12px; border-radius: 10px; font-weight: 600; cursor: pointer; transition: transform .05s ease, background .2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(180deg, #2563eb, #1d4ed8); border-color: #1e40af; }
+    .btn.danger { background: linear-gradient(180deg, #ea580c, #c2410c); border-color: #9a3412; }
+    .btn.ghost { background: transparent; border-color: #2a386a; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .field { display: grid; gap: 6px; margin-bottom: 12px; }
+    .field label { color: var(--muted); font-size: 12px; letter-spacing: .2px; }
+    .input, .select {
+      appearance: none; width: 100%; background: #0c1327; border: 1px solid #263361; color: var(--text);
+      padding: 10px 12px; border-radius: 10px; outline: none; font-size: 14px;
+    }
+    .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin: 6px 0 14px; }
+    .switch input { display: none; }
+    .switch .track {
+      width: 44px; height: 24px; background: #253159; border: 1px solid #344374; border-radius: 999px; position: relative; transition: background .2s;
+    }
+    .switch .thumb {
+      width: 18px; height: 18px; background: #dbeafe; border-radius: 50%; position: absolute; top: 2px; left: 3px; transition: left .2s;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    }
+    .switch input:checked + .track { background: #14532d; border-color: #166534; }
+    .switch input:checked + .track .thumb { left: 23px; background: #86efac; }
+    canvas { background: linear-gradient(180deg, #0a1536, #0b1226 60%, #0a1120); border-radius: 10px; display: block; box-shadow: inset 0 0 0 1px #1b2750; }
+    .hint { font-size: 12px; color: var(--muted); }
+    .divider { height: 1px; background: #20305e; margin: 14px 0; }
+    .stat { font-variant-numeric: tabular-nums; }
+    .kbd {
+      background: #0c1638; border: 1px solid #223166; padding: 2px 6px; border-radius: 6px; font-size: 12px; color: #c7d2fe;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel">
+      <h2 style="margin: 2px 0 6px;">AI LLM control</h2>
+      <p class="hint">Let an LLM play by returning exactly “JUMP” or “WAIT” given the current game state. Keep outputs short and deterministic.</p>
+
+      <div class="field">
+        <label>OpenAI‑compatible base URL</label>
+        <input id="baseUrl" class="input" placeholder="https://api.openai.com" value="https://api.openai.com" />
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <input id="model" class="input" placeholder="e.g., gpt-4o-mini or your provider's model" value="gpt-4o-mini" />
+      </div>
+      <div class="field">
+        <label>API key</label>
+        <input id="apiKey" class="input" placeholder="sk-..." />
+      </div>
+      <div class="row" style="margin: 8px 0;">
+        <div class="field" style="flex: 1;">
+          <label>Temperature</label>
+          <input id="temp" type="number" step="0.1" min="0" max="2" class="input" value="0.1" />
+        </div>
+        <div class="field" style="flex: 1;">
+          <label>Decision interval (ms)</label>
+          <input id="interval" type="number" step="10" min="80" max="1000" class="input" value="160" />
+        </div>
+      </div>
+
+      <label class="switch">
+        <input id="llmToggle" type="checkbox" />
+        <div class="track"><div class="thumb"></div></div>
+        <span>LLM Plays</span>
+      </label>
+
+      <div class="divider"></div>
+
+      <div class="field">
+        <label>System prompt (editable)</label>
+        <textarea id="systemPrompt" class="input" rows="6">You control a Flappy Bird agent. Return ONLY one of:
+- JUMP
+- WAIT
+
+Rules:
+- Output must be exactly "JUMP" or "WAIT" with no punctuation or explanation.
+- Decide to JUMP when the bird is below the center of the next pipe gap and descending too fast, or collision is imminent.
+- Be conservative near pipe edges to avoid clipping; anticipate velocity and gravity.
+
+You will receive a JSON state each turn.</textarea>
+      </div>
+
+      <div class="field">
+        <label>User prompt template (editable)</label>
+        <textarea id="userTemplate" class="input" rows="6">State:
+{state}
+
+Respond with JUMP or WAIT only.</textarea>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <button id="testCall" class="btn">Test LLM call</button>
+        <button id="clearKey" class="btn ghost">Clear key</button>
+      </div>
+      <p id="log" class="hint" style="margin-top: 8px;"></p>
+
+      <div class="divider"></div>
+
+      <p class="hint">Hotkeys: <span class="kbd">Space</span> flap • <span class="kbd">R</span> restart • <span class="kbd">P</span> pause • Click/tap also flaps.</p>
+    </aside>
+
+    <main class="stage">
+      <div class="topbar">
+        <div class="pill">Score: <span id="score" class="stat" style="margin-left: 6px;">0</span></div>
+        <div class="pill">Best: <span id="best" class="stat" style="margin-left: 6px;">0</span></div>
+        <button id="restart" class="btn primary">Restart</button>
+        <button id="pause" class="btn">Pause</button>
+      </div>
+      <canvas id="game" width="480" height="720" aria-label="Flappy Bird canvas"></canvas>
+    </main>
+  </div>
+
+  <script>
+    // Canvas setup with DPR scaling
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    function resizeCanvasForDPR() {
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const cssWidth = canvas.clientWidth || 480;
+      const cssHeight = canvas.clientHeight || 720;
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    // Ensure CSS size
+    function setCanvasCSS() {
+      // Keep aspect ratio 2:3 for responsiveness
+      const parent = canvas.parentElement;
+      const w = Math.min(parent.clientWidth - 24, 800);
+      const h = Math.round(w * 1.5);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+    }
+    setCanvasCSS(); resizeCanvasForDPR();
+    window.addEventListener('resize', () => { setCanvasCSS(); resizeCanvasForDPR(); });
+
+    // Game constants
+    const G = 0.5;             // Gravity
+    const FLAP_V = -8.5;       // Flap impulse
+    const PIPE_SPEED = 2.4;
+    const PIPE_GAP = 150;
+    const PIPE_SPACING = 220;
+    const BIRD_X = 120;
+    const GROUND_Y = 640;      // Visual ground baseline in CSS pixels
+
+    // Game state
+    let state = 'ready'; // 'ready' | 'running' | 'paused' | 'gameover'
+    let score = 0;
+    let best = parseInt(localStorage.getItem('flappy_best') || '0', 10);
+    document.getElementById('best').textContent = best;
+
+    const bird = { x: BIRD_X, y: 280, vy: 0, r: 14, rot: 0 };
+    const pipes = [];
+    let spawnTimer = 0;
+
+    function resetGame() {
+      state = 'ready';
+      score = 0;
+      document.getElementById('score').textContent = score;
+      bird.y = 280; bird.vy = 0; bird.rot = 0;
+      pipes.length = 0; spawnTimer = 0;
+      // Prewarm pipes
+      for (let i = 0; i < 4; i++) spawnPipe(i * PIPE_SPACING + 400);
+    }
+    function spawnPipe(x) {
+      const margin = 70;
+      const gapY = margin + Math.random() * (GROUND_Y - 2 * margin - PIPE_GAP);
+      pipes.push({ x, gapY, passed: false });
+    }
+
+    // Input
+    function flap() {
+      if (state === 'ready') state = 'running';
+      if (state === 'running') bird.vy = FLAP_V;
+      if (state === 'gameover') resetGame();
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); flap(); }
+      if (e.key.toLowerCase() === 'r') resetGame();
+      if (e.key.toLowerCase() === 'p') togglePause();
+    });
+    canvas.addEventListener('pointerdown', flap);
+
+    // Pause
+    const pauseBtn = document.getElementById('pause');
+    function togglePause() {
+      if (state === 'running') state = 'paused';
+      else if (state === 'paused') state = 'running';
+    }
+    pauseBtn.onclick = togglePause;
+    document.getElementById('restart').onclick = resetGame;
+
+    // Physics + collisions
+    function update(dt) {
+      if (state !== 'running') return;
+      // Bird
+      bird.vy += G;
+      bird.y += bird.vy;
+      bird.rot = Math.atan2(bird.vy, 8);
+
+      // Pipes
+      for (const p of pipes) p.x -= PIPE_SPEED;
+      // Recycle pipes
+      if (pipes.length && pipes[0].x < -80) pipes.shift();
+      spawnTimer += dt;
+      if (pipes.length < 6 && pipes[pipes.length - 1].x < (canvas.clientWidth || 480) - PIPE_SPACING) {
+        spawnPipe((pipes[pipes.length - 1]?.x || 400) + PIPE_SPACING);
+      }
+
+      // Score
+      for (const p of pipes) {
+        if (!p.passed && p.x + 52 < bird.x - bird.r) {
+          p.passed = true;
+          score += 1;
+          document.getElementById('score').textContent = score;
+          if (score > best) {
+            best = score;
+            localStorage.setItem('flappy_best', String(best));
+            document.getElementById('best').textContent = best;
+          }
+        }
+      }
+
+      // Collisions with ground/ceiling
+      if (bird.y - bird.r < 0) { bird.y = bird.r; bird.vy = 0; }
+      if (bird.y + bird.r > GROUND_Y) { bird.y = GROUND_Y - bird.r; gameOver(); return; }
+
+      // Collisions with pipes
+      if (collidesWithPipes()) { gameOver(); return; }
+    }
+
+    function collidesWithPipes() {
+      // Pipe geometry
+      const pipeW = 58;
+      const wallTop = 0;
+      for (const p of pipes) {
+        const gapTop = p.gapY;
+        const gapBottom = p.gapY + PIPE_GAP;
+        const bx = bird.x, by = bird.y, r = bird.r;
+        // Rects: left and right edges of pipe opening
+        const pipeRectTop = { x: p.x, y: wallTop, w: pipeW, h: gapTop };
+        const pipeRectBot = { x: p.x, y: gapBottom, w: pipeW, h: (GROUND_Y - gapBottom) };
+        if (circleRectCollision(bx, by, r, pipeRectTop) || circleRectCollision(bx, by, r, pipeRectBot)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function circleRectCollision(cx, cy, cr, rect) {
+      const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+      const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+      const dx = cx - closestX, dy = cy - closestY;
+      return dx*dx + dy*dy < cr*cr;
+    }
+
+    function gameOver() {
+      state = 'gameover';
+      bird.vy = 0;
+    }
+
+    // Drawing
+    function drawBackground() {
+      const w = canvas.clientWidth || 480;
+      const h = canvas.clientHeight || 720;
+      // Parallax stars
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      for (let i = 0; i < 60; i++) {
+        const x = (i * 73 + Date.now()/50) % (w + 60) - 30;
+        const y = (i * 97) % (h - 120);
+        ctx.fillStyle = i % 3 ? '#94a3b8' : '#c7d2fe';
+        ctx.fillRect(x, 30 + y * 0.9, 2, 2);
+      }
+      ctx.restore();
+
+      // Ground gradient
+      const grd = ctx.createLinearGradient(0, GROUND_Y - 40, 0, GROUND_Y + 40);
+      grd.addColorStop(0, '#0e1a38'); grd.addColorStop(1, '#0b132a');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, GROUND_Y, w, h - GROUND_Y);
+      ctx.fillStyle = '#16224a';
+      ctx.fillRect(0, GROUND_Y - 6, w, 6);
+    }
+
+    function drawPipes() {
+      ctx.save();
+      for (const p of pipes) {
+        const pipeW = 58;
+        // Body
+        ctx.fillStyle = '#31c48d';
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2;
+
+        // Top pipe
+        ctx.fillRect(p.x, 0, pipeW, p.gapY);
+        ctx.strokeRect(p.x + 0.5, 0.5, pipeW - 1, p.gapY - 1);
+        // Bottom pipe
+        const bottomY = p.gapY + PIPE_GAP;
+        ctx.fillRect(p.x, bottomY, pipeW, GROUND_Y - bottomY);
+        ctx.strokeRect(p.x + 0.5, bottomY + 0.5, pipeW - 1, GROUND_Y - bottomY - 1);
+
+        // Lip caps
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(p.x - 3, p.gapY - 10, pipeW + 6, 10);
+        ctx.fillRect(p.x - 3, bottomY, pipeW + 6, 10);
+      }
+      ctx.restore();
+    }
+
+    function drawBird() {
+      ctx.save();
+      ctx.translate(bird.x, bird.y);
+      ctx.rotate(bird.rot * 0.5);
+      // Body
+      const grd = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+      grd.addColorStop(0, '#fde68a');
+      grd.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(0, 0, bird.r, 0, Math.PI * 2);
+      ctx.fill();
+      // Wing
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.ellipse(-2, 2, 8, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Eye
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(6, -4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.arc(7, -4, 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Beak
+      ctx.fillStyle = '#fcd34d';
+      ctx.beginPath();
+      ctx.moveTo(10, 1); ctx.lineTo(22, -2); ctx.lineTo(10, 5); ctx.closePath(); ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawUI() {
+      const w = canvas.clientWidth || 480;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(20,30,60,0.7)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      if (state === 'ready') {
+        ctx.font = '700 28px Inter, system-ui, sans-serif';
+        ctx.fillText('Click or press Space to start', w/2, 140);
+        ctx.font = '500 16px Inter, system-ui, sans-serif';
+        ctx.fillText('Toggle “LLM Plays” to let an LLM control the bird', w/2, 170);
+      } else if (state === 'paused') {
+        ctx.font = '700 32px Inter, system-ui, sans-serif';
+        ctx.fillText('Paused', w/2, 160);
+      } else if (state === 'gameover') {
+        ctx.font = '800 40px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText('Game Over', w/2, 160);
+        ctx.font = '600 18px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('Press R to restart', w/2, 190);
+      }
+      ctx.restore();
+    }
+
+    // Main loop
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(32, now - last);
+      last = now;
+      // LLM controller tick
+      llmTick(dt);
+      update(dt / 16.67); // normalize vs 60fps
+      // Draw
+      ctx.clearRect(0, 0, canvas.clientWidth || 480, canvas.clientHeight || 720);
+      drawBackground();
+      drawPipes();
+      drawBird();
+      drawUI();
+      requestAnimationFrame(loop);
+    }
+    resetGame();
+    requestAnimationFrame(loop);
+
+    // ------------- LLM integration (OpenAI-compatible chat completion) -------------
+    const baseUrlEl = document.getElementById('baseUrl');
+    const modelEl = document.getElementById('model');
+    const apiKeyEl = document.getElementById('apiKey');
+    const tempEl = document.getElementById('temp');
+    const intervalEl = document.getElementById('interval');
+    const toggleEl = document.getElementById('llmToggle');
+    const systemPromptEl = document.getElementById('systemPrompt');
+    const userTemplateEl = document.getElementById('userTemplate');
+    const logEl = document.getElementById('log');
+    document.getElementById('clearKey').onclick = () => { apiKeyEl.value = ''; log('API key cleared'); };
+
+    function gameStateForLLM() {
+      // Identify next pipe
+      let next = null;
+      for (const p of pipes) {
+        if (p.x + 58 >= bird.x - bird.r) { next = p; break; }
+      }
+      // If none, fake one ahead
+      if (!next && pipes.length) next = pipes[pipes.length - 1];
+      const stateObj = {
+        t: Date.now(),
+        bird: { y: round(bird.y), vy: round(bird.vy), x: round(bird.x), r: bird.r },
+        nextPipe: next ? {
+          x: round(next.x), distanceX: round(next.x - bird.x),
+          gapCenterY: round(next.gapY + PIPE_GAP/2),
+          gapTop: round(next.gapY), gapBottom: round(next.gapY + PIPE_GAP),
+        } : null,
+        constants: { gravity: G, flapImpulse: FLAP_V, gap: PIPE_GAP, speed: PIPE_SPEED, groundY: GROUND_Y },
+        score
+      };
+      return stateObj;
+    }
+    function round(n) { return Math.round(n * 100) / 100; }
+
+    let llmCooldown = 0;
+    let llmPending = false;
+    function llmTick(dt) {
+      if (!toggleEl.checked) return;
+      if (state !== 'running' && state !== 'ready') return;
+      llmCooldown -= dt;
+      if (llmCooldown > 0 || llmPending) return;
+      llmCooldown = Math.max(80, +intervalEl.value || 160);
+      requestLLMDecision().catch(err => log('LLM error: ' + (err.message || err)));
+    }
+
+    async function requestLLMDecision() {
+      const baseUrl = (baseUrlEl.value || '').replace(/\/+$/, '');
+      const model = modelEl.value || 'gpt-4o-mini';
+      const apiKey = apiKeyEl.value.trim();
+      if (!baseUrl || !model || !apiKey) { log('LLM not configured (URL/model/key)'); return; }
+
+      llmPending = true;
+
+      const payload = {
+        model,
+        temperature: Math.max(0, Math.min(2, Number(tempEl.value) || 0.1)),
+        messages: [
+          { role: 'system', content: systemPromptEl.value },
+          { role: 'user', content: (userTemplateEl.value || '{state}').replace('{state}', JSON.stringify(gameStateForLLM())) }
+        ]
+      };
+
+      const res = await fetch(baseUrl + '/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        llmPending = false;
+        const txt = await res.text().catch(() => '');
+        throw new Error('HTTP ' + res.status + ': ' + txt.slice(0, 200));
+      }
+      const data = await res.json();
+      const content = (data.choices?.[0]?.message?.content || '').trim().toUpperCase();
+      if (content === 'JUMP') flap();
+      // Optionally show the decision briefly
+      log('LLM: ' + content + (state === 'ready' ? ' (starting)' : ''));
+      llmPending = false;
+    }
+
+    // Buttons
+    document.getElementById('testCall').onclick = async () => {
+      try {
+        await requestLLMDecision();
+      } catch (e) {
+        log('Test failed: ' + (e.message || e));
+      }
+    };
+
+    // Logger (non-spammy)
+    let lastLog = 0;
+    function log(msg) {
+      const now = Date.now();
+      if (now - lastLog < 200) return;
+      lastLog = now;
+      logEl.textContent = msg;
+    }
+  </script>
+</body>
+</html>
